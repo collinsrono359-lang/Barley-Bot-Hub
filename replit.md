@@ -1,6 +1,6 @@
-# [Project name]
+# SlayerBot — WhatsApp Multi-Tool Bot
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+A full-featured WhatsApp bot with 220+ commands built on Baileys, covering downloads, stickers, memes, group management, economy, leveling, games, anime, AI tools, and more.
 
 ## Run & Operate
 
@@ -22,15 +22,41 @@ _Replace the heading above with the project's name, and this line with one sente
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/api-server/src/bot/` — All bot code
+- `artifacts/api-server/src/bot/commands/` — 220+ command handlers (15 files)
+- `artifacts/api-server/src/bot/events/` — calls.ts, status.ts, group.ts
+- `artifacts/api-server/src/bot/config.ts` — Bot config (prefix, owner, name)
+- `artifacts/api-server/src/bot/store.ts` — In-memory + JSON persistence (users, economy, groups)
+- `artifacts/api-server/src/bot/menu.ts` — Decorated .menu output
+- `artifacts/api-server/data/` — Persistent JSON data (auto-created on first run)
+- `artifacts/api-server/data/session/` — Baileys multi-file auth session
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Bot runs alongside the Express server in the same process (not separate service)
+- Baileys, yt-dlp deps are externalised from esbuild bundle to avoid native module issues
+- All data persisted to JSON files in `data/` (no DB needed for bot features)
+- XP is earned on every message; commands are lazy-loaded at startup
+- Anti-link, welcome/goodbye, auto-view/like status, anti-call are all toggleable at runtime
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+**Commands (default prefix `.`):**
+- 🎵 Downloads: .play, .video, .ytmp3, .ytmp4, .tiktok, .ig, .fb, .twitter, .soundcloud, .lyrics
+- 🎭 Stickers: .sticker, .toimg, .take, .ttp, .attp, .circle, .emojimix, .stickerurl
+- 😂 Memes: .meme, .drake, .changemymind, .twobuttons, .distractedbf, .caption, .demotivational
+- 🖼️ Media: .blur, .enhance, .grayscale, .invert, .flip, .rotate, .resize, .compress, .watermark
+- 👥 Groups: .add, .kick, .promote, .demote, .mute, .unmute, .link, .everyone, .antilink, .welcome
+- 🎮 Games: .quiz, .guess, .hangman, .scramble, .math, .slots, .trivia, .typing
+- 💰 Economy: .balance, .daily, .weekly, .work, .gamble, .rob, .transfer, .shop, .buy
+- 🏮 Anime: .anime, .manga, .waifu, .neko, .animequote, .animegif, .topanime, .character
+- 🔢 Leveling: .level, .leaderboard, .rank, .xp, .achievements
+- 🧠 AI: .ask, .recipe, .poem, .story, .horoscope, .trivia, .nameinfo, .summarize
+- 🔍 Search: .google, .movie, .github, .npm, .pokemon, .country, .food
+- 🛠️ Utility: .weather, .calc, .translate, .define, .wiki, .qr, .ip, .currency, .shorten, .encode, .password
+- 🎲 Fun: .joke, .dadjoke, .fact, .riddle, .dare, .truth, .8ball, .rps, .ship, .rate, .roast, .slots
+- 👤 Social: .profile, .setbio, .rep, .marry, .divorce, .relationship
+- 👑 Owner: .broadcast, .ban, .eval, .exec, .restart, .setprefix, .anticall, .viewstatus, .poststatus
 
 ## User preferences
 

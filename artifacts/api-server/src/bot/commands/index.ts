@@ -13,11 +13,11 @@ import { economyCommands } from "./economy.js";
 import { animeCommands } from "./anime.js";
 import { levelingCommands } from "./leveling.js";
 import { socialCommands } from "./social.js";
+import { adminCommands } from "./admin.js";
 import { CommandContext } from "../handler.js";
 
 export type CommandHandler = (ctx: CommandContext) => Promise<void>;
 
-// Merge all command maps
 export const allCommands: Record<string, CommandHandler> = {
   ...downloadCommands,
   ...stickerCommands,
@@ -34,6 +34,7 @@ export const allCommands: Record<string, CommandHandler> = {
   ...animeCommands,
   ...levelingCommands,
   ...socialCommands,
+  ...adminCommands,
 };
 
 export function getCommand(name: string): CommandHandler | undefined {

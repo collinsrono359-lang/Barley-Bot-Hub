@@ -1,5 +1,13 @@
+/**
+ * Central message handler — routes commands and applies group protection.
+ * EDUCATIONAL PURPOSE ONLY — Do not use for illegal activities.
+ */
+
 import { WASocket, WAMessage, GroupMetadata } from "@whiskeysockets/baileys";
-import { getSettings, getBanned, getCustomReplies, addXP, getGroupSettings } from "./store.js";
+import {
+  getSettings, getBanned, getCustomReplies, addXP,
+  getGroupSettings, saveGroupSettings, addWarn, resetWarns, incrementMsgStat
+} from "./store.js";
 import { getBodyText, getMentions, getQuotedMsg } from "./utils/helpers.js";
 import { mainMenu, getMenuByName } from "./menu.js";
 import { getCommand } from "./commands/index.js";
@@ -30,6 +38,19 @@ export interface CommandContext {
   sendSticker: (buffer: Buffer) => Promise<void>;
 }
 
+const URL_REGEX = /(https?:\/\/[^\s]+|www\.[^\s]+|chat\.whatsapp\.com\/[^\s]+)/gi;
+
+function getMediaTypeFromMsg(msg: WAMessage): string | null {
+  const m = msg.message;
+  if (!m) return null;
+  if (m.imageMessage) return "image";
+  if (m.videoMessage) return "video";
+  if (m.audioMessage) return "audio";
+  if (m.documentMessage) return "document";
+  if (m.stickerMessage) return "sticker";
+  return null;
+}
+
 export async function handleMessage(sock: WASocket, msg: WAMessage) {
   try {
     if (!msg.message) return;
@@ -39,10 +60,7 @@ export async function handleMessage(sock: WASocket, msg: WAMessage) {
     if (!from || from === "status@broadcast") return;
 
     const isGroup = from.endsWith("@g.us");
-    const sender = isGroup
-      ? (msg.key.participant || "")
-      : from;
-
+    const sender = isGroup ? (msg.key.participant || "") : from;
     if (!sender) return;
 
     const settings = getSettings();
@@ -53,17 +71,84 @@ export async function handleMessage(sock: WASocket, msg: WAMessage) {
     const pushName = msg.pushName || sender.split("@")[0];
     const prefix = settings.prefix;
 
-    // --- XP gain for every message ---
+    // ── XP gain on every message ──────────────────────────────────────────
     const xpGain = Math.floor(Math.random() * 11) + 5;
     const { leveled, newLevel } = addXP(sender, pushName, xpGain);
     if (leveled) {
-      await sock.sendMessage(from, {
+      sock.sendMessage(from, {
         text: `🎉 *Level Up!*\n\n@${sender.split("@")[0]} reached *Level ${newLevel}*! 🏆`,
         mentions: [sender],
       }).catch(() => {});
     }
 
-    // --- Auto-reply check ---
+    incrementMsgStat(false);
+
+    // ── Group protection ──────────────────────────────────────────────────
+    let isAdmin = false;
+    let isBotAdmin = false;
+
+    if (isGroup) {
+      let meta: GroupMetadata | null = null;
+      try {
+        meta = await sock.groupMetadata(from);
+        const admins = meta.participants.filter(p => p.admin).map(p => p.id);
+        isAdmin = admins.includes(sender);
+        const botId = sock.user?.id?.split(":")[0] + "@s.whatsapp.net" || "";
+        isBotAdmin = admins.some(a => a.startsWith(botId.split("@")[0]));
+      } catch {}
+
+      const gs = getGroupSettings(from);
+
+      // Anti-link
+      if (gs.antiLink && !isAdmin && body) {
+        URL_REGEX.lastIndex = 0;
+        if (URL_REGEX.test(body)) {
+          await sock.sendMessage(from, { delete: msg.key }).catch(() => {});
+          const entry = addWarn(from, sender, "Sent a link");
+          const limit = gs.warnLimit || 3;
+          if (entry.count >= limit && limit > 0 && isBotAdmin) {
+            await sock.groupParticipantsUpdate(from, [sender], "remove").catch(() => {});
+            resetWarns(from, sender);
+            await sock.sendMessage(from, {
+              text: `⛔ *@${sender.split("@")[0]} kicked* — reached ${limit} warnings (link sending).`,
+              mentions: [sender],
+            }).catch(() => {});
+          } else {
+            await sock.sendMessage(from, {
+              text: `🔗 *Link removed!*\n@${sender.split("@")[0]}, links are not allowed here.\nWarning *${entry.count}/${limit}*.`,
+              mentions: [sender],
+            }).catch(() => {});
+          }
+          return;
+        }
+      }
+
+      // Anti-media
+      if (gs.antiMedia && !isAdmin && isBotAdmin) {
+        const mediaType = getMediaTypeFromMsg(msg);
+        if (mediaType && gs.antiMediaTypes.includes(mediaType)) {
+          await sock.sendMessage(from, { delete: msg.key }).catch(() => {});
+          const entry = addWarn(from, sender, `Sent ${mediaType}`);
+          const limit = gs.warnLimit || 3;
+          if (entry.count >= limit && limit > 0) {
+            await sock.groupParticipantsUpdate(from, [sender], "remove").catch(() => {});
+            resetWarns(from, sender);
+            await sock.sendMessage(from, {
+              text: `⛔ *@${sender.split("@")[0]} kicked* — media not allowed (reached ${limit} warnings).`,
+              mentions: [sender],
+            }).catch(() => {});
+          } else {
+            await sock.sendMessage(from, {
+              text: `🚫 *Media deleted!*\n@${sender.split("@")[0]}, ${mediaType} is not allowed here.\nWarning *${entry.count}/${limit}*.`,
+              mentions: [sender],
+            }).catch(() => {});
+          }
+          return;
+        }
+      }
+    }
+
+    // ── Auto-reply triggers ───────────────────────────────────────────────
     if (settings.autoReply && body) {
       const customReplies = getCustomReplies();
       const lower = body.toLowerCase();
@@ -74,86 +159,34 @@ export async function handleMessage(sock: WASocket, msg: WAMessage) {
       }
     }
 
-    // --- Command check ---
+    // ── Commands ──────────────────────────────────────────────────────────
     if (!body.startsWith(prefix)) return;
 
     const parts = body.slice(prefix.length).trim().split(/\s+/);
     const command = parts[0].toLowerCase();
     const args = parts.slice(1);
 
-    // --- Group admin checks ---
-    let isAdmin = false;
-    let isBotAdmin = false;
-    if (isGroup) {
-      try {
-        const meta: GroupMetadata = await sock.groupMetadata(from);
-        const admins = meta.participants.filter(p => p.admin).map(p => p.id);
-        isAdmin = admins.includes(sender);
-        const botJid = sock.user?.id?.split(":")[0] + "@s.whatsapp.net" || "";
-        isBotAdmin = admins.some(a => a.includes(botJid.split("@")[0]));
-
-        // Anti-link check
-        const gs = getGroupSettings(from);
-        if (gs.antiLink && !isAdmin) {
-          const urlRegex = /(https?:\/\/[^\s]+|www\.[^\s]+|chat\.whatsapp\.com\/[^\s]+)/gi;
-          if (urlRegex.test(body) && !body.startsWith(prefix)) {
-            await sock.sendMessage(from, {
-              delete: msg.key,
-            }).catch(() => {});
-            await sock.sendMessage(from, {
-              text: `🔗 *Anti-Link Protection*\n\n@${sender.split("@")[0]}, links are not allowed here!`,
-              mentions: [sender],
-            }).catch(() => {});
-            return;
-          }
-        }
-      } catch {}
-    }
-
     const isOwner = sender.includes(BOT_CONFIG.ownerNumber) || sender === OWNER;
     const quoted = getQuotedMsg(msg);
     const mentionedJids = getMentions(msg);
 
-    // Build reply helpers
     const reply = async (text: string) => {
       await sock.sendMessage(from, { text }, { quoted: msg });
     };
-
     const react = async (emoji: string) => {
-      await sock.sendMessage(from, {
-        react: { text: emoji, key: msg.key },
-      });
+      await sock.sendMessage(from, { react: { text: emoji, key: msg.key } });
     };
-
     const sendImage = async (buffer: Buffer, caption = "") => {
-      await sock.sendMessage(from, {
-        image: buffer,
-        caption,
-        mimetype: "image/jpeg",
-      }, { quoted: msg });
+      await sock.sendMessage(from, { image: buffer, caption, mimetype: "image/jpeg" }, { quoted: msg });
     };
-
     const sendAudio = async (buffer: Buffer) => {
-      await sock.sendMessage(from, {
-        audio: buffer,
-        mimetype: "audio/mpeg",
-        ptt: false,
-      }, { quoted: msg });
+      await sock.sendMessage(from, { audio: buffer, mimetype: "audio/mpeg", ptt: false }, { quoted: msg });
     };
-
     const sendVideo = async (buffer: Buffer, caption = "") => {
-      await sock.sendMessage(from, {
-        video: buffer,
-        caption,
-        mimetype: "video/mp4",
-      }, { quoted: msg });
+      await sock.sendMessage(from, { video: buffer, caption, mimetype: "video/mp4" }, { quoted: msg });
     };
-
     const sendSticker = async (buffer: Buffer) => {
-      await sock.sendMessage(from, {
-        sticker: buffer,
-        mimetype: "image/webp",
-      }, { quoted: msg });
+      await sock.sendMessage(from, { sticker: buffer, mimetype: "image/webp" }, { quoted: msg });
     };
 
     const ctx: CommandContext = {
@@ -162,36 +195,28 @@ export async function handleMessage(sock: WASocket, msg: WAMessage) {
       mentionedJids, reply, react, sendImage, sendAudio, sendVideo, sendSticker,
     };
 
-    // --- .menu / .help routing ---
+    // Built-in meta commands
     if (command === "menu") {
-      const sub = args[0] || "";
-      await reply(getMenuByName(sub));
+      await reply(getMenuByName(args[0] || ""));
       return;
     }
-
     if (command === "help") {
-      if (!args[0]) {
-        await reply(mainMenu());
-        return;
-      }
-      await reply(`ℹ️ *Help: ${args[0]}*\n\nUse *.menu* to see all command categories.\nType the command for usage instructions.`);
+      await reply(args[0] ? `ℹ️ Use *.menu* to see command categories.` : mainMenu());
       return;
     }
-
     if (command === "list") {
-      const { getTotalCommandCount, allCommands } = await import("./commands/index.js");
+      const { allCommands } = await import("./commands/index.js");
       const cmds = Object.keys(allCommands);
-      let text = `📋 *All Commands (${cmds.length})*\n\n`;
-      cmds.forEach((c, i) => { text += `${prefix}${c}${i < cmds.length - 1 ? "  " : ""}`; });
+      let text = `📋 *All Commands (${cmds.length})*\n\n${cmds.map(c => prefix + c).join("  ")}`;
       if (text.length > 4000) text = text.slice(0, 3900) + "\n...";
       await reply(text);
       return;
     }
 
-    // --- Find and run command ---
     const handler = getCommand(command);
-    if (!handler) return; // Unknown command — silent fail
+    if (!handler) return;
 
+    incrementMsgStat(true);
     await react("⏳");
     await handler(ctx);
 
@@ -199,7 +224,7 @@ export async function handleMessage(sock: WASocket, msg: WAMessage) {
     logger.error({ err: e }, "Unhandled error in message handler");
     try {
       await sock.sendMessage(msg.key.remoteJid!, {
-        text: "❌ An error occurred processing that command. Try again!"
+        text: "❌ An error occurred. Try again or check *.menu* for help."
       }, { quoted: msg });
     } catch {}
   }

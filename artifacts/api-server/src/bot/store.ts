@@ -1,3 +1,9 @@
+/**
+ * EDUCATIONAL PURPOSE ONLY
+ * This bot is built for learning Baileys / WhatsApp API integration.
+ * Do not use for spam, harassment, surveillance, or any illegal activity.
+ */
+
 import fs from "fs";
 import path from "path";
 import { BOT_CONFIG } from "./config.js";
@@ -22,18 +28,37 @@ const dataDir = BOT_CONFIG.dataDir;
 ensureDir(dataDir);
 
 const FILES = {
-  settings: path.join(dataDir, "settings.json"),
-  users: path.join(dataDir, "users.json"),
-  groups: path.join(dataDir, "groups.json"),
-  economy: path.join(dataDir, "economy.json"),
-  games: path.join(dataDir, "games.json"),
-  blocked: path.join(dataDir, "blocked.json"),
-  customReplies: path.join(dataDir, "customReplies.json"),
-  callLog: path.join(dataDir, "callLog.json"),
+  settings:       path.join(dataDir, "settings.json"),
+  users:          path.join(dataDir, "users.json"),
+  groups:         path.join(dataDir, "groups.json"),
+  economy:        path.join(dataDir, "economy.json"),
+  games:          path.join(dataDir, "games.json"),
+  blocked:        path.join(dataDir, "blocked.json"),
+  customReplies:  path.join(dataDir, "customReplies.json"),
+  callLog:        path.join(dataDir, "callLog.json"),
+  deletedMsgs:    path.join(dataDir, "deletedMessages.json"),
+  viewOnceLog:    path.join(dataDir, "viewOnceLog.json"),
+  warnCounts:     path.join(dataDir, "warnCounts.json"),
+  scheduled:      path.join(dataDir, "scheduled.json"),
+  msgStats:       path.join(dataDir, "msgStats.json"),
 };
 
-// Settings
-interface BotSettings {
+// ─── Settings ────────────────────────────────────────────────────────────────
+
+export interface GroupSettings {
+  antiLink: boolean;
+  antiMedia: boolean;
+  antiMediaTypes: string[];  // "image"|"video"|"document"|"sticker"|"audio"
+  welcome: boolean;
+  goodbye: boolean;
+  welcomeMsg: string;
+  goodbyeMsg: string;
+  muted: boolean;
+  warnLimit: number;         // kicks at this many warns (0 = disabled)
+  saveViewOnce: boolean;     // auto-save view-once to owner DM
+}
+
+export interface BotSettings {
   prefix: string;
   autoViewStatus: boolean;
   autoLikeStatus: boolean;
@@ -43,13 +68,19 @@ interface BotSettings {
   groupSettings: Record<string, GroupSettings>;
 }
 
-interface GroupSettings {
-  antiLink: boolean;
-  welcome: boolean;
-  goodbye: boolean;
-  welcomeMsg: string;
-  goodbyeMsg: string;
-  muted: boolean;
+function defaultGroupSettings(): GroupSettings {
+  return {
+    antiLink: false,
+    antiMedia: false,
+    antiMediaTypes: ["image", "video", "document"],
+    welcome: true,
+    goodbye: true,
+    welcomeMsg: "Welcome {name} to {group}! 🎉\n\nPlease read the group rules.",
+    goodbyeMsg: "Goodbye {name}! We'll miss you 👋",
+    muted: false,
+    warnLimit: 3,
+    saveViewOnce: false,
+  };
 }
 
 export function getSettings(): BotSettings {
@@ -76,21 +107,18 @@ export function updateSetting<K extends keyof BotSettings>(key: K, value: BotSet
 
 export function getGroupSettings(jid: string): GroupSettings {
   const s = getSettings();
-  return s.groupSettings[jid] || {
-    antiLink: false, welcome: true, goodbye: true,
-    welcomeMsg: "Welcome {name} to {group}! 🎉",
-    goodbyeMsg: "Goodbye {name}! We'll miss you 👋",
-    muted: false,
-  };
+  return { ...defaultGroupSettings(), ...(s.groupSettings[jid] || {}) };
 }
 
 export function saveGroupSettings(jid: string, gs: GroupSettings) {
   const s = getSettings();
+  if (!s.groupSettings) s.groupSettings = {};
   s.groupSettings[jid] = gs;
   saveSettings(s);
 }
 
-// Users (XP/leveling)
+// ─── Users / Leveling ────────────────────────────────────────────────────────
+
 interface UserData {
   xp: number;
   level: number;
@@ -138,7 +166,12 @@ export function getLeaderboard(limit = 10) {
     .map(([jid, data], i) => ({ rank: i + 1, jid, ...data }));
 }
 
-// Economy
+export function getUserCount(): number {
+  return Object.keys(readJSON<Record<string, UserData>>(FILES.users, {})).length;
+}
+
+// ─── Economy ─────────────────────────────────────────────────────────────────
+
 interface EconomyData {
   wallet: number;
   bank: number;
@@ -169,7 +202,8 @@ export function getRichList(limit = 10) {
     .slice(0, limit);
 }
 
-// Custom replies
+// ─── Custom Replies ──────────────────────────────────────────────────────────
+
 export function getCustomReplies(): Record<string, string> {
   return readJSON(FILES.customReplies, {});
 }
@@ -186,7 +220,8 @@ export function removeCustomReply(trigger: string) {
   writeJSON(FILES.customReplies, r);
 }
 
-// Blocked users
+// ─── Banned / Blocked ────────────────────────────────────────────────────────
+
 export function getBanned(): string[] {
   return getSettings().banned;
 }
@@ -203,7 +238,8 @@ export function unbanUser(jid: string) {
   saveSettings(s);
 }
 
-// Games state
+// ─── Games ───────────────────────────────────────────────────────────────────
+
 export function getGameState(jid: string): Record<string, unknown> {
   const g = readJSON<Record<string, Record<string, unknown>>>(FILES.games, {});
   return g[jid] || {};
@@ -221,7 +257,8 @@ export function clearGameState(jid: string) {
   writeJSON(FILES.games, g);
 }
 
-// Call log
+// ─── Call Log ────────────────────────────────────────────────────────────────
+
 export function logCall(from: string, type: string) {
   const log = readJSON<Array<{ from: string; type: string; time: string }>>(FILES.callLog, []);
   log.unshift({ from, type, time: new Date().toISOString() });
@@ -231,4 +268,163 @@ export function logCall(from: string, type: string) {
 
 export function getCallLog() {
   return readJSON<Array<{ from: string; type: string; time: string }>>(FILES.callLog, []);
+}
+
+// ─── Deleted Messages (show history of deleted messages) ─────────────────────
+
+export interface DeletedMessage {
+  id: string;
+  from: string;
+  sender: string;
+  senderName: string;
+  text: string;
+  mediaType: string | null;
+  timestamp: number;
+  deletedAt: number;
+}
+
+export function logDeletedMessage(msg: DeletedMessage) {
+  const log = readJSON<DeletedMessage[]>(FILES.deletedMsgs, []);
+  log.unshift(msg);
+  if (log.length > 200) log.splice(200);
+  writeJSON(FILES.deletedMsgs, log);
+}
+
+export function getDeletedMessages(limit = 50): DeletedMessage[] {
+  return readJSON<DeletedMessage[]>(FILES.deletedMsgs, []).slice(0, limit);
+}
+
+// ─── View-Once Log ───────────────────────────────────────────────────────────
+
+export interface ViewOnceEntry {
+  id: string;
+  from: string;
+  sender: string;
+  senderName: string;
+  mediaType: string;
+  savedPath: string;
+  timestamp: number;
+}
+
+export function logViewOnce(entry: ViewOnceEntry) {
+  const log = readJSON<ViewOnceEntry[]>(FILES.viewOnceLog, []);
+  log.unshift(entry);
+  if (log.length > 100) log.splice(100);
+  writeJSON(FILES.viewOnceLog, log);
+}
+
+export function getViewOnceLog(limit = 30): ViewOnceEntry[] {
+  return readJSON<ViewOnceEntry[]>(FILES.viewOnceLog, []).slice(0, limit);
+}
+
+// ─── Warn System ─────────────────────────────────────────────────────────────
+
+interface WarnEntry {
+  count: number;
+  reasons: string[];
+  lastWarn: number;
+}
+
+export function getWarnCount(groupJid: string, userJid: string): WarnEntry {
+  const w = readJSON<Record<string, Record<string, WarnEntry>>>(FILES.warnCounts, {});
+  return w[groupJid]?.[userJid] || { count: 0, reasons: [], lastWarn: 0 };
+}
+
+export function addWarn(groupJid: string, userJid: string, reason: string): WarnEntry {
+  const w = readJSON<Record<string, Record<string, WarnEntry>>>(FILES.warnCounts, {});
+  if (!w[groupJid]) w[groupJid] = {};
+  const entry = w[groupJid][userJid] || { count: 0, reasons: [], lastWarn: 0 };
+  entry.count++;
+  entry.reasons.push(reason);
+  entry.lastWarn = Date.now();
+  w[groupJid][userJid] = entry;
+  writeJSON(FILES.warnCounts, w);
+  return entry;
+}
+
+export function resetWarns(groupJid: string, userJid: string) {
+  const w = readJSON<Record<string, Record<string, WarnEntry>>>(FILES.warnCounts, {});
+  if (w[groupJid]) {
+    delete w[groupJid][userJid];
+    writeJSON(FILES.warnCounts, w);
+  }
+}
+
+export function getGroupWarns(groupJid: string): Record<string, WarnEntry> {
+  const w = readJSON<Record<string, Record<string, WarnEntry>>>(FILES.warnCounts, {});
+  return w[groupJid] || {};
+}
+
+// ─── Scheduled Messages ───────────────────────────────────────────────────────
+
+export interface ScheduledMessage {
+  id: string;
+  to: string;
+  text: string;
+  scheduledAt: number;  // unix ms
+  createdAt: number;
+  repeat: boolean;
+  repeatInterval?: number; // ms
+  status: "pending" | "sent" | "failed";
+}
+
+export function addScheduled(msg: Omit<ScheduledMessage, "id" | "createdAt" | "status">): ScheduledMessage {
+  const list = readJSON<ScheduledMessage[]>(FILES.scheduled, []);
+  const entry: ScheduledMessage = {
+    ...msg,
+    id: Math.random().toString(36).slice(2),
+    createdAt: Date.now(),
+    status: "pending",
+  };
+  list.push(entry);
+  writeJSON(FILES.scheduled, list);
+  return entry;
+}
+
+export function getScheduled(): ScheduledMessage[] {
+  return readJSON<ScheduledMessage[]>(FILES.scheduled, []);
+}
+
+export function updateScheduledStatus(id: string, status: ScheduledMessage["status"]) {
+  const list = readJSON<ScheduledMessage[]>(FILES.scheduled, []);
+  const item = list.find(s => s.id === id);
+  if (item) {
+    item.status = status;
+    writeJSON(FILES.scheduled, list);
+  }
+}
+
+export function removeScheduled(id: string) {
+  const list = readJSON<ScheduledMessage[]>(FILES.scheduled, []);
+  writeJSON(FILES.scheduled, list.filter(s => s.id !== id));
+}
+
+// ─── Message Stats ────────────────────────────────────────────────────────────
+
+interface MsgStats {
+  total: number;
+  commands: number;
+  today: number;
+  todayDate: string;
+}
+
+export function getMsgStats(): MsgStats {
+  const today = new Date().toDateString();
+  const s = readJSON<MsgStats>(FILES.msgStats, { total: 0, commands: 0, today: 0, todayDate: today });
+  if (s.todayDate !== today) { s.today = 0; s.todayDate = today; }
+  return s;
+}
+
+export function incrementMsgStat(isCommand = false) {
+  const s = getMsgStats();
+  s.total++;
+  s.today++;
+  if (isCommand) s.commands++;
+  writeJSON(FILES.msgStats, s);
+}
+
+// ─── formatNumber helper (re-exported for convenience) ───────────────────────
+
+export function formatNumber(n: number): string {
+  return n.toLocaleString("en-US");
 }

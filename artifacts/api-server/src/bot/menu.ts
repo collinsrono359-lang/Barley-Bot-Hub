@@ -113,6 +113,9 @@ export function groupMenu(): string {
     `${P}welcome [on|off]  Welcome msg`,
     `${P}setwelcome [msg]  Custom welcome`,
     `${P}kickall           Kick non-admins`,
+    `${P}setrules [text]   Set group rules`,
+    `${P}rules             View group rules`,
+    `${P}clearrules        Clear group rules`,
   ]);
 }
 

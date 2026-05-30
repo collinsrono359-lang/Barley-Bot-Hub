@@ -170,6 +170,29 @@ export async function startBot(): Promise<WASocket | null> {
 
         startScheduler(sock);
         startStatsPush();
+
+        // Send welcome + menu to owner on first connect
+        const ownerJid = BOT_CONFIG.ownerNumber
+          ? `${BOT_CONFIG.ownerNumber.replace(/[^0-9]/g, "")}@s.whatsapp.net`
+          : null;
+        if (ownerJid) {
+          setTimeout(async () => {
+            try {
+              const { mainMenu } = await import("./menu.js");
+              const welcome =
+                `✅ *${BOT_CONFIG.name} v${BOT_CONFIG.version} is now ONLINE!*\n` +
+                `📱 *Number:* ${botState.phoneNumber}\n` +
+                `👤 *Name:* ${botState.userName}\n` +
+                `👥 *Groups:* ${botState.groupCount}\n` +
+                `⏰ *Time:* ${new Date().toLocaleString()}\n\n` +
+                mainMenu();
+              await sock.sendMessage(ownerJid, { text: welcome });
+              logger.info({ to: ownerJid }, "Sent welcome + menu to owner");
+            } catch (e) {
+              logger.warn({ err: e }, "Could not send welcome menu to owner");
+            }
+          }, 4000);
+        }
       }
     });
 

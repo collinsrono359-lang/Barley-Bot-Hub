@@ -423,6 +423,27 @@ export function incrementMsgStat(isCommand = false) {
   writeJSON(FILES.msgStats, s);
 }
 
+// ─── Group Rules ─────────────────────────────────────────────────────────────
+
+const RULES_FILE = path.join(dataDir, "groupRules.json");
+
+export function getGroupRules(groupJid: string): string | null {
+  const rules = readJSON<Record<string, string>>(RULES_FILE, {});
+  return rules[groupJid] || null;
+}
+
+export function setGroupRules(groupJid: string, rules: string) {
+  const all = readJSON<Record<string, string>>(RULES_FILE, {});
+  all[groupJid] = rules;
+  writeJSON(RULES_FILE, all);
+}
+
+export function clearGroupRules(groupJid: string) {
+  const all = readJSON<Record<string, string>>(RULES_FILE, {});
+  delete all[groupJid];
+  writeJSON(RULES_FILE, all);
+}
+
 // ─── formatNumber helper (re-exported for convenience) ───────────────────────
 
 export function formatNumber(n: number): string {

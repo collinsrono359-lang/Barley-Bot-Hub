@@ -53,9 +53,9 @@ router.get("/dashboard/status", (_req, res) => {
   const stats = getMsgStats();
   res.json({
     connected: botState.connected,
-    phone: botState.phoneNumber,
-    name: botState.userName,
-    connectedAt: botState.connectedAt,
+    phone: botState.phoneNumber || "",
+    name: botState.userName || "",
+    connectedAt: botState.connectedAt ?? null,
     uptime: Math.round((Date.now() - botState.startedAt) / 1000),
     groupCount: botState.groupCount,
     userCount: getUserCount(),
@@ -63,6 +63,7 @@ router.get("/dashboard/status", (_req, res) => {
     botName: BOT_CONFIG.name,
     version: BOT_CONFIG.version,
     prefix: getSettings().prefix,
+    qrCode: botState.qrCode || "",
   });
 });
 

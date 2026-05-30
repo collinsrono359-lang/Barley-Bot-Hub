@@ -1,5 +1,5 @@
 import { CommandContext } from "../handler.js";
-import { getGroupSettings, saveGroupSettings } from "../store.js";
+import { getGroupSettings, saveGroupSettings, getGroupRules, setGroupRules, clearGroupRules } from "../store.js";
 import { getMentions } from "../utils/helpers.js";
 import { getMediaBuffer } from "../utils/helpers.js";
 
@@ -314,5 +314,30 @@ export const groupCommands: Record<string, (ctx: CommandContext) => Promise<void
     } catch (e: any) {
       await ctx.reply(`❌ Failed: ${e.message}`);
     }
+  },
+
+  // ── Group Rules ─────────────────────────────────────────────────────────────
+
+  async setrules(ctx) {
+    if (!ctx.isGroup) return ctx.reply("❌ Groups only.");
+    if (!ctx.isAdmin) return ctx.reply("❌ Admins only.");
+    const rules = ctx.args.join(" ").trim();
+    if (!rules) return ctx.reply("📋 Usage: *.setrules [rules text]*\nExample: *.setrules 1. Be respectful\\n2. No spam*");
+    setGroupRules(ctx.from, rules);
+    await ctx.reply(`✅ Group rules have been set!\n\n📋 *Rules:*\n${rules}`);
+  },
+
+  async rules(ctx) {
+    if (!ctx.isGroup) return ctx.reply("❌ Groups only.");
+    const rules = getGroupRules(ctx.from);
+    if (!rules) return ctx.reply("ℹ️ No rules have been set for this group yet.\n_Admins can set rules with .setrules_");
+    await ctx.reply(`📋 *${ctx.from.includes("@g.us") ? "Group Rules" : "Rules"}*\n\n${rules}`);
+  },
+
+  async clearrules(ctx) {
+    if (!ctx.isGroup) return ctx.reply("❌ Groups only.");
+    if (!ctx.isAdmin) return ctx.reply("❌ Admins only.");
+    clearGroupRules(ctx.from);
+    await ctx.reply("✅ Group rules have been cleared.");
   },
 };

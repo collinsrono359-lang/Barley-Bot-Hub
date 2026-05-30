@@ -3,20 +3,24 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: SlayerBot API — WhatsApp bot management
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Authentication operations
+  - name: dashboard
+    description: Dashboard and bot management
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +28,261 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # ── Auth ───────────────────────────────────────────────────────────────────
+
+  /auth/signup:
+    post:
+      operationId: signup
+      tags: [auth]
+      summary: Create a new account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthInput"
+      responses:
+        "201":
+          description: Account created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResult"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResult"
+        "409":
+          description: Email already registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResult"
+
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Login with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthInput"
+      responses:
+        "200":
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResult"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResult"
+
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get current user
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResult"
+
+  # ── Dashboard ──────────────────────────────────────────────────────────────
+
+  /dashboard/status:
+    get:
+      operationId: getBotStatus
+      tags: [dashboard]
+      summary: Get bot connection status and stats
+      responses:
+        "200":
+          description: Bot status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BotStatus"
+
+  /dashboard/settings:
+    get:
+      operationId: getDashboardSettings
+      tags: [dashboard]
+      summary: Get bot settings
+      responses:
+        "200":
+          description: Settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BotSettings"
+    post:
+      operationId: updateDashboardSetting
+      tags: [dashboard]
+      summary: Update a single bot setting
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResult"
+
+  /dashboard/groups:
+    get:
+      operationId: getDashboardGroups
+      tags: [dashboard]
+      summary: List all groups the bot is in
+      responses:
+        "200":
+          description: Group list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GroupInfo"
+
+  /dashboard/deleted:
+    get:
+      operationId: getDashboardDeleted
+      tags: [dashboard]
+      summary: Get deleted message history
+      responses:
+        "200":
+          description: Deleted messages
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DeletedMessage"
+
+  /dashboard/viewonce:
+    get:
+      operationId: getDashboardViewOnce
+      tags: [dashboard]
+      summary: Get view-once media log
+      responses:
+        "200":
+          description: View-once log
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ViewOnceEntry"
+
+  /dashboard/leaderboard:
+    get:
+      operationId: getDashboardLeaderboard
+      tags: [dashboard]
+      summary: Get XP leaderboard
+      responses:
+        "200":
+          description: Leaderboard
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LeaderboardEntry"
+
+  /dashboard/scheduled:
+    get:
+      operationId: getDashboardScheduled
+      tags: [dashboard]
+      summary: Get scheduled messages
+      responses:
+        "200":
+          description: Scheduled messages
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ScheduledMessage"
+
+  /dashboard/send:
+    post:
+      operationId: dashboardSend
+      tags: [dashboard]
+      summary: Send a message from the dashboard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendInput"
+      responses:
+        "200":
+          description: Sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResult"
+        "503":
+          description: Bot not connected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResult"
+
+  /dashboard/pair:
+    post:
+      operationId: requestPairingCode
+      tags: [dashboard]
+      summary: Request a WhatsApp pairing code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PairInput"
+      responses:
+        "200":
+          description: Pairing code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PairResult"
+
+  /dashboard/restart:
+    post:
+      operationId: restartBot
+      tags: [dashboard]
+      summary: Restart the bot process
+      responses:
+        "200":
+          description: Restarting
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResult"
+
 components:
   schemas:
     HealthStatus:
@@ -31,6 +290,224 @@ components:
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
 
+    ErrorResult:
+      type: object
+      properties:
+        error:
+          type: string
+      required: [error]
+
+    OkResult:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        message:
+          type: ["string", "null"]
+      required: [ok]
+
+    AuthInput:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 6
+      required: [email, password]
+
+    AuthResult:
+      type: object
+      properties:
+        token:
+          type: string
+        user:
+          $ref: "#/components/schemas/UserProfile"
+      required: [token, user]
+
+    UserProfile:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        createdAt:
+          type: string
+      required: [id, email, createdAt]
+
+    BotStatus:
+      type: object
+      properties:
+        connected:
+          type: boolean
+        phone:
+          type: string
+        name:
+          type: string
+        connectedAt:
+          type: ["integer", "null"]
+        uptime:
+          type: integer
+        groupCount:
+          type: integer
+        userCount:
+          type: integer
+        total:
+          type: integer
+        today:
+          type: integer
+        commands:
+          type: integer
+        botName:
+          type: string
+        version:
+          type: string
+        prefix:
+          type: string
+        qrCode:
+          type: string
+      required: [connected, phone, name, uptime, groupCount, userCount, total, today, commands, botName, version, prefix, qrCode]
+
+    BotSettings:
+      type: object
+      properties:
+        prefix:
+          type: string
+        autoViewStatus:
+          type: boolean
+        autoLikeStatus:
+          type: boolean
+        antiCall:
+          type: boolean
+        autoReply:
+          type: boolean
+        bannedCount:
+          type: integer
+      required: [prefix, autoViewStatus, autoLikeStatus, antiCall, autoReply, bannedCount]
+
+    SettingUpdate:
+      type: object
+      properties:
+        key:
+          type: string
+        value:
+          type: ["string", "boolean", "null"]
+      required: [key, value]
+
+    GroupInfo:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        members:
+          type: integer
+        admins:
+          type: integer
+      required: [id, name, members, admins]
+
+    DeletedMessage:
+      type: object
+      properties:
+        id:
+          type: string
+        from:
+          type: string
+        sender:
+          type: string
+        senderName:
+          type: string
+        text:
+          type: string
+        mediaType:
+          type: ["string", "null"]
+        timestamp:
+          type: integer
+        deletedAt:
+          type: integer
+      required: [id, from, sender, senderName, text, deletedAt, timestamp]
+
+    ViewOnceEntry:
+      type: object
+      properties:
+        id:
+          type: string
+        from:
+          type: string
+        sender:
+          type: string
+        senderName:
+          type: string
+        mediaType:
+          type: string
+        savedPath:
+          type: string
+        timestamp:
+          type: integer
+      required: [id, from, sender, senderName, mediaType, savedPath, timestamp]
+
+    LeaderboardEntry:
+      type: object
+      properties:
+        rank:
+          type: integer
+        jid:
+          type: string
+        name:
+          type: string
+        xp:
+          type: integer
+        level:
+          type: integer
+        rep:
+          type: integer
+      required: [rank, jid, name, xp, level]
+
+    ScheduledMessage:
+      type: object
+      properties:
+        id:
+          type: string
+        to:
+          type: string
+        text:
+          type: string
+        scheduledAt:
+          type: integer
+        createdAt:
+          type: integer
+        status:
+          type: string
+      required: [id, to, text, scheduledAt, createdAt, status]
+
+    SendInput:
+      type: object
+      properties:
+        to:
+          type: string
+        text:
+          type: string
+      required: [to, text]
+
+    PairInput:
+      type: object
+      properties:
+        phone:
+          type: string
+      required: [phone]
+
+    PairResult:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        code:
+          type: ["string", "null"]
+        message:
+          type: ["string", "null"]
+      required: [ok]
